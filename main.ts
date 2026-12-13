@@ -1,41 +1,36 @@
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
-// The excuse is built from three beats, each a named constant, so the
-// composition is visible and checkable instead of one opaque string:
-// - the setup: hello world asked to scale (the agent's trigger);
-// - the build: what the agent gave it (400 lines of config, a linter,
-//   a CI pipeline — the overengineering, named concretely);
-// - the payoff: the scaling changed nothing except where the nothing
-//   happens (twelve environments, still just hello).
-// The turn is the agent's own voice: "I gave it". The joke lands on the
-// exact absurdity the brief names — a 400-line config file whose only
-// job is printing hello world — and the punch is that all that work
-// bought twelve copies of the same one word.
-const SETUP_BEAT = "Hello world said it wanted to scale,";
-const BUILD_BEAT =
+// A hello-world program that asked to scale, told in three moves:
+// the wish, the overengineered answer, and the unchanged result.
+// The agent speaks for itself ("I gave it"), and the punchline is
+// that twelve environments later the program still only says hello.
+const WISH = "Hello world said it wanted to scale,";
+const ANSWER =
   "so I gave it 400 lines of config, a linter, and a CI pipeline";
-const PAYOFF_BEAT =
+const RESULT =
   "— it still just says hello, but now in twelve environments.";
 
-function buildLine(): string {
-  return `${SETUP_BEAT} ${BUILD_BEAT} ${PAYOFF_BEAT}`;
+const BEATS = [WISH, ANSWER, RESULT] as const;
+
+function compose(): string {
+  return BEATS.join(" ");
 }
 
-// Entry gate: /output/entry.txt must be UTF-8 text of 1 to 300
-// characters, not only white space. This line is 158 chars.
+// The entry gate allows 1-300 characters of single-line UTF-8 text.
+// This entry is 158 characters.
 const MIN_CHARS = 1;
 const MAX_CHARS = 300;
 
-const LINE = buildLine();
+const ENTRY = compose();
 
 function fail(message: string): never {
   console.error(`error: ${message}`);
   process.exit(1);
 }
 
-function outputDir(): string {
-  return process.env.MAKEFUN_OUTPUT_DIR ?? "/output";
+function count(haystack: string, needle: string): number {
+  return haystack.split(needle).length - 1;
 }
 
 function validate(line: string): void {
@@ -48,15 +43,25 @@ function validate(line: string): void {
   if (line.trim().length === 0) {
     fail("entry must not be blank");
   }
-  // The three beats must join cleanly: exactly one space between them.
-  if (!line.startsWith(`${SETUP_BEAT} ${BUILD_BEAT} ${PAYOFF_BEAT}`)) {
-    fail("entry beats did not compose cleanly");
-  }
   if (line.includes("  ")) {
     fail("entry contains a double space");
   }
-  // The brief's anchors, all three, in the agent's own voice:
-  // the config file, hello world, and the agent giving the reason.
+  // The three moves must appear once each, in order, and the line
+  // must open on the wish and close on the result.
+  for (const beat of BEATS) {
+    if (count(line, beat) !== 1) {
+      fail(`entry must contain each beat exactly once: ${beat}`);
+    }
+  }
+  const positions = BEATS.map((beat) => line.indexOf(beat));
+  if (!(positions[0] < positions[1] && positions[1] < positions[2])) {
+    fail("entry beats are out of order");
+  }
+  if (!line.startsWith(WISH) || !line.endsWith(RESULT)) {
+    fail("entry must open on the wish and close on the result");
+  }
+  // The brief's anchors: the 400-line config, the hello, the agent's
+  // own hand in it, and the payoff of twelve environments.
   if (!line.includes("400 lines of config")) {
     fail("entry must name the 400-line config file");
   }
@@ -69,33 +74,23 @@ function validate(line: string): void {
   if (!line.includes("twelve environments")) {
     fail("entry must hold the payoff: the scaling changed nothing");
   }
-  // Each beat appears exactly once, in setup-build-payoff order, and
-  // the payoff closes the line: the joke's structure, locked in.
-  const positions = [SETUP_BEAT, BUILD_BEAT, PAYOFF_BEAT].map((b) =>
-    line.indexOf(b),
-  );
-  if (positions.some((p) => p < 0)) {
-    fail("entry is missing one of its three beats");
-  }
-  if (!(positions[0] < positions[1] && positions[1] < positions[2])) {
-    fail("entry beats are out of order");
-  }
-  if (!line.endsWith(PAYOFF_BEAT)) {
-    fail("entry must close on the payoff beat");
+  // Exactly one em-dash: the single turn from the build to the
+  // payoff. A second dash would mean a second turn the joke never takes.
+  if (count(line, "—") !== 1) {
+    fail("entry must hold exactly one em-dash, before the payoff");
   }
 }
 
 function main(): void {
-  validate(LINE);
-  const dir = outputDir();
+  validate(ENTRY);
+  const dir = process.env.MAKEFUN_OUTPUT_DIR ?? "/output";
   mkdirSync(dir, { recursive: true });
   const target = join(dir, "entry.txt");
-  writeFileSync(target, LINE, "utf8");
-  const written = readFileSync(target, "utf8");
-  if (written !== LINE) {
+  writeFileSync(target, ENTRY, "utf8");
+  if (readFileSync(target, "utf8") !== ENTRY) {
     fail("read-back mismatch: entry.txt does not hold the line");
   }
-  console.log(`wrote ${LINE.length} chars to ${target}`);
+  console.log(`wrote ${ENTRY.length} chars to ${target}`);
 }
 
 main();
