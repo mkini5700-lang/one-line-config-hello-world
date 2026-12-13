@@ -69,6 +69,20 @@ function validate(line: string): void {
   if (!line.includes("twelve environments")) {
     fail("entry must hold the payoff: the scaling changed nothing");
   }
+  // Each beat appears exactly once, in setup-build-payoff order, and
+  // the payoff closes the line: the joke's structure, locked in.
+  const positions = [SETUP_BEAT, BUILD_BEAT, PAYOFF_BEAT].map((b) =>
+    line.indexOf(b),
+  );
+  if (positions.some((p) => p < 0)) {
+    fail("entry is missing one of its three beats");
+  }
+  if (!(positions[0] < positions[1] && positions[1] < positions[2])) {
+    fail("entry beats are out of order");
+  }
+  if (!line.endsWith(PAYOFF_BEAT)) {
+    fail("entry must close on the payoff beat");
+  }
 }
 
 function main(): void {
